@@ -44,6 +44,16 @@ pub fn handle_focus_in(ctx: &mut EventContext, event: FocusInEvent) -> Result<()
         debug!(window = event.event, "Synced cycle state to focused window");
     }
 
+    // Notify Manager of the focus change (skip empty/logged-out names)
+    if let Some(name) = ctx.cycle_state.character_for_window(event.event) {
+        if !name.is_empty() {
+            let _ = ctx.status_tx.send(crate::common::ipc::DaemonMessage::FocusChanged {
+                name: name.to_string(),
+                window: event.event,
+            });
+        }
+    }
+
     // Cancel any pending hide operation since we regained focus
     if ctx.session_state.focus_loss_deadline.is_some() {
         ctx.session_state.focus_loss_deadline = None;

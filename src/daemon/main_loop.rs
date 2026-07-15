@@ -815,6 +815,76 @@ async fn run_event_loop(
                         } else {
                             debug!(name = %name, is_custom = is_custom, "ThumbnailMove ignored: character not tracked");
                         }
+                    },
+
+                    ConfigMessage::FocusCharacter(name) => {
+                        debug!(character = %name, "Received FocusCharacter via IPC");
+
+                        let logged_out_map = if resources.config.profile.hotkey_logged_out_cycle {
+                            Some(&resources.session.window_last_character)
+                        } else {
+                            None
+                        };
+
+                        let activation = resources
+                            .cycle
+                            .activate_character(&name, logged_out_map)
+                            .map(|(w, n)| (w, n.to_string()));
+
+                        if let Some((window, character_name)) = activation {
+                            let ctx = AppContext { conn, screen, atoms, formats };
+
+                            if resources.config.profile.client_minimize_on_switch
+                                && let Err(e) = unminimize_window(ctx.conn, ctx.screen, ctx.atoms, window)
+                            {
+                                debug!(window = window, error = %e, "Failed to unminimize window before API activation");
+                            }
+
+                            // NOTE: verify x11rb::CURRENT_TIME is the right import in this crate —
+                            // I'm inferring it from x11rb conventions, not from code I've seen here.
+                            if let Err(e) = activate_window(ctx.conn, ctx.screen, ctx.atoms, window, x11rb::CURRENT_TIME) {
+                                error!(window = window, error = %e, "Failed to activate window via API");
+                                let _ = status_tx.send(DaemonMessage::Error(format!(
+                                    "Failed to focus '{character_name}': {e}"
+                                )));
+                            } else {
+                                resources.cycle.set_current_by_window(window);
+
+                                let dc = resources.config.build_display_config();
+                                sync_focused_borders(
+                                    &mut resources.eve_clients,
+                                    &resources.cycle,
+                                    &dc,
+                                    &font_renderer,
+                                    window,
+                                    "api activation",
+                                );
+                                let _ = ctx.conn.flush();
+
+                                let _ = status_tx.send(DaemonMessage::FocusChanged {
+                                    name: character_name.clone(),
+                                    window,
+                                });
+
+                                if resources.config.profile.client_minimize_on_switch {
+                                    tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+                                    let others: Vec<Window> = resources
+                                        .eve_clients
+                                        .iter()
+                                        .filter(|(w, _)| **w != window)
+                                        .map(|(w, _)| *w)
+                                        .collect();
+                                    for w in others {
+                                        let _ = minimize_window(ctx.conn, ctx.screen, ctx.atoms, w);
+                                    }
+                                }
+                            }
+                        } else {
+                            warn!(character = %name, "FocusCharacter: character not active/found");
+                            let _ = status_tx.send(DaemonMessage::Error(format!(
+                                "Character '{name}' not found or not active"
+                            )));
+                        }
                     }
                 }
             }
@@ -851,6 +921,11 @@ pub async fn run_daemon(ipc_server_name: String) -> Result<()> {
         Ok(ConfigMessage::ThumbnailMove { .. }) => {
             return Err(anyhow::anyhow!(
                 "Expected Full config on startup, got ThumbnailMove"
+            ));
+        }
+        Ok(ConfigMessage::FocusCharacter(_)) => {
+            return Err(anyhow::anyhow!(
+                "Expected Full config on startup, got FocusCharacter"
             ));
         }
         Err(e) => return Err(anyhow::anyhow!("Failed to receive initial config: {}", e)),

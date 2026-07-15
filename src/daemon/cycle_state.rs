@@ -525,6 +525,15 @@ impl CycleState {
     pub fn get_active_windows(&self) -> &HashMap<String, Window> {
         &self.active_windows
     }
+
+    /// Reverse-lookup: which character (if any) owns this window.
+    /// Used by the FocusIn handler to report FocusChanged with a name.
+    pub fn character_for_window(&self, window: Window) -> Option<&str> {
+        self.active_windows
+            .iter()
+            .find(|&(_, &w)| w == window)
+            .map(|(name, _)| name.as_str())
+    }
 }
 
 #[cfg(test)]

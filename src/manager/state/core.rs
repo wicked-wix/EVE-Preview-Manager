@@ -49,6 +49,9 @@ pub struct SharedState {
     pub ipc_healthy: bool,
     pub last_heartbeat: Instant,
     pub missed_heartbeats: u32,
+
+    // Live Roster
+    pub roster: std::collections::HashMap<String, super::types::RosterEntry>,
 }
 
 impl SharedState {
@@ -80,6 +83,8 @@ impl SharedState {
             ipc_healthy: false,
             last_heartbeat: Instant::now(),
             missed_heartbeats: 0,
+
+            roster: std::collections::HashMap::new(),
         }
     }
 
@@ -296,6 +301,40 @@ impl SharedState {
         });
         Ok(())
     }
+
+    pub fn api_focus_character(&self, name: &str) -> Result<()> {
+        self.ipc_config_tx
+            .as_ref()
+            .context("daemon not connected")?
+            .send(ConfigMessage::FocusCharacter(name.to_string()))
+            .map_err(|e| anyhow::anyhow!("IPC send failed: {e}"))
+    }
+
+    // reuses the exact same path RequestProfileSwitch already drives
+    pub fn api_switch_profile(&mut self, name: &str) -> Result<()> {
+        let idx = self
+            .config
+            .profiles
+            .iter()
+            .position(|p| p.profile_name == name)
+            .context("profile not found")?;
+        self.switch_profile(idx);
+        Ok(())
+    }
+
+    // NEW
+    pub fn api_status(&self) -> ApiStatus {
+        ApiStatus {
+            active_profile: self.config.global.selected_profile.clone(),
+            focused_character: self.roster.values().find(|c| c.focused).map(|c| c.name.clone()),
+        }
+    }
+}
+
+#[derive(serde::Serialize)]
+pub struct ApiStatus {
+    pub active_profile: String,
+    pub focused_character: Option<String>,
 }
 
 #[cfg(test)]

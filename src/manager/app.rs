@@ -86,6 +86,7 @@ impl ManagerApp {
         }
         let state = Arc::new(Mutex::new(state));
         let state_clone = state.clone();
+        let api_state_clone = state.clone();
 
         #[cfg(target_os = "linux")]
         let shutdown_signal = std::sync::Arc::new(tokio::sync::Notify::new());
@@ -104,12 +105,14 @@ impl ManagerApp {
 
         #[cfg(target_os = "linux")]
         std::thread::spawn(move || {
+            println!("API THREAD STARTED"); // Debugging output to confirm thread start
             let runtime = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()
                 .expect("Failed to build Tokio runtime for tray");
 
             runtime.block_on(async move {
+                println!("API RUNTIME STARTED, CALLING SERVE"); // Debugging output to confirm runtime start
                 let is_flatpak = std::env::var("FLATPAK_ID").is_ok();
                 let tray = AppTray {
                     state: state_clone,
@@ -150,6 +153,10 @@ impl ManagerApp {
                         error!(error = ?e, "Failed to create tray icon (D-Bus unavailable?)");
                     }
                 }
+
+                crate::manager::api::serve(api_state_clone).await;
+                println!("SERVE RETURNED"); // Debug, shouldn't print unless serve exits early
+
             });
         });
 

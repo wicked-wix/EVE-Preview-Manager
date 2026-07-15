@@ -542,6 +542,12 @@ pub fn handle_destroy_notify(ctx: &mut EventContext, event: DestroyNotifyEvent) 
     };
 
     if let Some(win) = window_to_remove {
+        let removed_name = ctx
+            .eve_clients
+            .get(&win)
+            .map(|t| t.character_name.clone())
+            .filter(|n| !n.is_empty());
+
         info!(
             destroyed_window = event.window,
             client_window = win,
@@ -550,6 +556,12 @@ pub fn handle_destroy_notify(ctx: &mut EventContext, event: DestroyNotifyEvent) 
         ctx.cycle_state.remove_window(win);
         ctx.session_state.remove_window(win);
         ctx.eve_clients.remove(&win);
+
+        if let Some(name) = removed_name {
+            let _ = ctx
+                .status_tx
+                .send(crate::common::ipc::DaemonMessage::CharacterRemoved { name });
+        }
     } else {
         debug!(
             window = event.window,
@@ -691,6 +703,10 @@ pub fn handle_identity_update(ctx: &mut EventContext, window: Window) -> Result<
                         "Failed to update thumbnail after character change from '{}'",
                         old_name
                     ))?;
+                
+                if !old_name.is_empty() {
+                    let _ = ctx.status_tx.send(DaemonMessage::CharacterRemoved { name: old_name.clone() });
+                }
 
                 if !thumbnail.state.is_minimized() {
                     thumbnail
@@ -709,6 +725,9 @@ pub fn handle_identity_update(ctx: &mut EventContext, window: Window) -> Result<
                         "Failed to clear thumbnail name after logout from '{}'",
                         old_name
                     ))?;
+                if !old_name.is_empty() {
+                    let _ = ctx.status_tx.send(DaemonMessage::CharacterRemoved { name: old_name.clone() });
+                }
             }
         } else {
             // Tracked, but not valid EVE window (likely Custom Source)

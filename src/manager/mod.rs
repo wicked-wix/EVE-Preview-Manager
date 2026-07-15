@@ -1,5 +1,6 @@
 //! Manager module - administrative interface for profile and daemon lifecycle
 
+pub mod api;
 mod app;
 pub mod components;
 mod key_capture;

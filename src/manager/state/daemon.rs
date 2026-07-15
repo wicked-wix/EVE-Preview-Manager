@@ -219,6 +219,9 @@ impl SharedState {
                         info!("Daemon detected custom source: {}", name);
                     } else {
                         info!("Daemon detected character: {}", name);
+                        self.roster.entry(name.clone()).or_insert_with(|| {
+                            crate::manager::state::types::RosterEntry { name, focused: false }
+                        });
                     }
                 }
                 DaemonMessage::RequestProfileSwitch(name) => {
@@ -229,6 +232,18 @@ impl SharedState {
                     self.ipc_healthy = true;
                     self.last_heartbeat = Instant::now();
                     self.missed_heartbeats = 0;
+                }
+                DaemonMessage::FocusChanged { name, .. } => {
+                    for entry in self.roster.values_mut() {
+                        entry.focused = false;
+                    }
+                    self.roster
+                        .entry(name.clone())
+                        .or_insert_with(|| crate::manager::state::types::RosterEntry { name, focused: false })
+                        .focused = true;
+                }
+                DaemonMessage::CharacterRemoved { name } => {
+                    self.roster.remove(&name);
                 }
             }
         }

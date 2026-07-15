@@ -44,3 +44,9 @@ pub struct StatusMessage {
     pub text: String,
     pub color: egui::Color32,
 }
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct RosterEntry {
+    pub name: String,
+    pub focused: bool,
+}

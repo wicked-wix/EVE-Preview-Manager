@@ -26,6 +26,8 @@ pub enum ConfigMessage {
         width: u16,
         height: u16,
     },
+
+    FocusCharacter(String),
 }
 
 /// Messages sent from Daemon to Manager
@@ -61,6 +63,14 @@ pub enum DaemonMessage {
     RequestProfileSwitch(String),
     /// Periodic heartbeat (optional)
     Heartbeat,
+    /// Added to make sure the manager can maintain a live roster
+    FocusChanged { 
+        name: String, 
+        window: u32 
+    },
+    CharacterRemoved { 
+        name: String 
+    },
 }
 
 /// The bootstrap payload sent over the initial server channel.
