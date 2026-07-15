@@ -39,6 +39,14 @@ pub fn render(
 
             // Render in reverse order (Right -> Left)
 
+            // 6. API
+            if ui
+                .add(egui::Button::new("API").selected(*active_tab == ManagerTab::Api))
+                .clicked()
+            {
+                *active_tab = ManagerTab::Api;
+            }
+
             // 5. Sources
             if ui
                 .add(egui::Button::new("Sources").selected(*active_tab == ManagerTab::Sources))

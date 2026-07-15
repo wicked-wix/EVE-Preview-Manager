@@ -184,6 +184,21 @@ pub struct GlobalSettings {
     pub minimize_to_tray: bool,
     #[serde(default)]
     pub start_minimized_to_tray: bool,
+    #[serde(default)]
+    pub api: ApiConfig,
+}
+
+/// Local control API settings (global, applies regardless of active profile)
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ApiConfig {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default = "default_api_bind")]
+    pub bind: String,
+    #[serde(default = "default_api_port")]
+    pub port: u16,
+    #[serde(default)]
+    pub token: Option<String>,
 }
 
 /// Profile - A complete set of visual and behavioral settings
@@ -363,6 +378,14 @@ pub(crate) fn default_auto_save_thumbnail_positions() -> bool {
     true
 }
 
+pub(crate) fn default_api_bind() -> String {
+    "127.0.0.1".to_string()
+}
+
+pub(crate) fn default_api_port() -> u16 {
+    7890
+}
+
 fn default_profiles() -> Vec<Profile> {
     vec![Profile {
         profile_name: crate::common::constants::defaults::behavior::PROFILE_NAME.to_string(),
@@ -420,6 +443,18 @@ impl Default for GlobalSettings {
             backup_retention_count: default_backup_retention_count(),
             minimize_to_tray: false,
             start_minimized_to_tray: false,
+            api: ApiConfig::default(),
+        }
+    }
+}
+
+impl Default for ApiConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            bind: default_api_bind(),
+            port: default_api_port(),
+            token: None,
         }
     }
 }
@@ -839,5 +874,24 @@ mod tests {
             loaded.global.selected_profile,
             crate::common::constants::defaults::behavior::PROFILE_NAME
         );
+    }
+
+    #[test]
+    fn test_api_config_defaults() {
+        let settings = GlobalSettings::default();
+
+        assert!(!settings.api.enabled);
+        assert_eq!(settings.api.bind, "127.0.0.1");
+        assert_eq!(settings.api.port, 7890);
+        assert!(settings.api.token.is_none());
+    }
+
+    #[test]
+    fn test_api_config_deserializes_missing_field() {
+        // Simulates loading an old config.json written before ApiConfig existed
+        let json = r#"{"selected_profile": "default"}"#;
+        let settings: GlobalSettings = serde_json::from_str(json).unwrap();
+
+        assert!(!settings.api.enabled); // falls back to default
     }
 }

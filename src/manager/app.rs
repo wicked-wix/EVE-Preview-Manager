@@ -33,6 +33,7 @@ struct ManagerApp {
     visual_settings_state: components::visual_settings::VisualSettingsState,
     characters_state: components::characters::CharactersState,
     sources_state: components::sources::SourcesTab,
+    api_settings_state: components::api_settings::ApiSettingsState,
     #[cfg(target_os = "linux")]
     shutdown_signal: std::sync::Arc<tokio::sync::Notify>,
     #[cfg(target_os = "linux")]
@@ -86,7 +87,8 @@ impl ManagerApp {
         }
         let state = Arc::new(Mutex::new(state));
         let state_clone = state.clone();
-        let api_state_clone = state.clone();
+
+        let api_config = config.global.api.clone();
 
         #[cfg(target_os = "linux")]
         let shutdown_signal = std::sync::Arc::new(tokio::sync::Notify::new());
@@ -105,14 +107,25 @@ impl ManagerApp {
 
         #[cfg(target_os = "linux")]
         std::thread::spawn(move || {
-            println!("API THREAD STARTED"); // Debugging output to confirm thread start
+            println!("API THREAD STARTED");
             let runtime = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()
                 .expect("Failed to build Tokio runtime for tray");
 
             runtime.block_on(async move {
-                println!("API RUNTIME STARTED, CALLING SERVE"); // Debugging output to confirm runtime start
+                println!("API RUNTIME STARTED, CALLING SERVE");
+
+                if api_config.enabled {
+                    let api_state_for_task = state_clone.clone();
+                    let api_config_for_task = api_config.clone();
+                    tokio::spawn(async move {
+                        crate::manager::api::serve(api_state_for_task, api_config_for_task).await;
+                    });
+                } else {
+                    tracing::debug!("Control API disabled in settings");
+                }
+
                 let is_flatpak = std::env::var("FLATPAK_ID").is_ok();
                 let tray = AppTray {
                     state: state_clone,
@@ -131,8 +144,6 @@ impl ManagerApp {
                     Ok(handle) => {
                         tray_ready_clone.store(true, Ordering::Release);
                         debug!("Tray icon created via ksni/D-Bus");
-                        // Event loop for tray management
-                        // We use select! to handle both shutdown and update requests
                         loop {
                             tokio::select! {
                                 _ = shutdown_clone.notified() => {
@@ -140,10 +151,6 @@ impl ManagerApp {
                                     break;
                                 }
                                 _ = update_clone.notified() => {
-                                    // Trigger menu refresh
-                                    // KSNI's update method takes a closure to modify the service/icon,
-                                    // but we just need it to trigger a "PropertiesChanged" signal or similar
-                                    // to make the system tray re-read our menu structure.
                                     handle.update(|_| {}).await;
                                 }
                             }
@@ -153,10 +160,6 @@ impl ManagerApp {
                         error!(error = ?e, "Failed to create tray icon (D-Bus unavailable?)");
                     }
                 }
-
-                crate::manager::api::serve(api_state_clone).await;
-                println!("SERVE RETURNED"); // Debug, shouldn't print unless serve exits early
-
             });
         });
 
@@ -188,6 +191,7 @@ impl ManagerApp {
             visual_settings_state,
             characters_state,
             sources_state: components::sources::SourcesTab::default(),
+            api_settings_state: components::api_settings::ApiSettingsState::default(),
             active_tab: ManagerTab::Behavior,
             minimize_to_tray_handled: false,
         };
@@ -201,6 +205,7 @@ impl ManagerApp {
             visual_settings_state,
             characters_state,
             sources_state: components::sources::SourcesTab::default(),
+            api_settings_state: components::api_settings::ApiSettingsState::default(),
             active_tab: ManagerTab::Behavior,
             minimize_to_tray_handled: false,
         };
@@ -406,6 +411,17 @@ impl eframe::App for ManagerApp {
                             current_profile,
                             &mut self.hotkey_settings_state,
                         ) {
+                            state.settings_changed = true;
+                            state.config_status_message = None;
+                        }
+                    }
+                    ManagerTab::Api => {
+                        if components::api_settings::ui(
+                            ui,
+                            &mut state.config.global,
+                            &mut self.api_settings_state,
+                        ) == components::api_settings::ApiSettingsAction::SettingsChanged
+                        {
                             state.settings_changed = true;
                             state.config_status_message = None;
                         }

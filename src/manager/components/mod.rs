@@ -6,3 +6,4 @@ pub mod profile_selector;
 pub mod sources;
 pub mod tray;
 pub mod visual_settings;
+pub mod api_settings;

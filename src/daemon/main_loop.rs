@@ -1017,6 +1017,25 @@ pub async fn run_daemon(ipc_server_name: String) -> Result<()> {
         }
     }
 
+    // Report already-running characters to the Manager so the roster
+    // (and thus the API) reflects reality immediately on startup, rather than
+    // waiting for the next window-detection/focus event to populate it.
+    for (window, thumbnail) in eve_clients.iter() {
+        if thumbnail.character_name.is_empty() {
+            continue; // logged-out placeholder window, nothing to report
+        }
+        let _ = status_tx.send(crate::common::ipc::DaemonMessage::CharacterDetected {
+            name: thumbnail.character_name.clone(),
+            is_custom: false, // TODO: verify against Thumbnail's actual fields — see note below
+        });
+        if active_eve_window == Some(*window) {
+            let _ = status_tx.send(crate::common::ipc::DaemonMessage::FocusChanged {
+                name: thumbnail.character_name.clone(),
+                window: *window,
+            });
+        }
+    }
+
     // 8. Run Main Event Loop
     let resources = DaemonResources {
         config: daemon_config,

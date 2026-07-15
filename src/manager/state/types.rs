@@ -8,6 +8,7 @@ pub enum ManagerTab {
     Hotkeys,
     Characters,
     Sources,
+    Api,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
